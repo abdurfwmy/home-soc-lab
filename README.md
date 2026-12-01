@@ -1,0 +1,85 @@
+# Home SOC Lab: Wazuh SIEM, Active Directory and Sysmon
+
+A small company network built in VMware to practise the work of a SOC analyst: attack it, detect the attack in a SIEM, map it to MITRE ATT&CK and write the incident report.
+
+> **Status: in progress (December 2026).** The build scripts, custom detection rules and attack playbook are complete. Detection testing, screenshots and incident reports are being added as each attack is run.
+
+## What this lab shows
+
+- Building a SIEM from scratch: Wazuh server, indexer and dashboard
+- Windows logging that a SOC actually needs: advanced audit policy, command-line process logging, PowerShell script block logging and Sysmon
+- A real Active Directory domain with realistic users and two deliberate misconfigurations
+- Five attacks from Kali, each mapped to MITRE ATT&CK
+- Custom Wazuh detection rules for attacks the default ruleset does not flag strongly enough
+- Incident reports written the way a SOC would hand them over
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph NAT["VMware NAT network 10.10.10.0/24"]
+    K["Kali Linux<br/>attacker<br/>DHCP"]
+    DC["DC01<br/>Windows Server 2022<br/>AD DS + DNS<br/>10.10.10.20"]
+    WS["WS01<br/>Windows 11 Enterprise<br/>domain member<br/>10.10.10.30"]
+    W["Wazuh SIEM<br/>Ubuntu 24.04<br/>10.10.10.10"]
+  end
+  K -- "attacks" --> DC
+  K -- "attacks" --> WS
+  DC -- "Security, Sysmon, PowerShell logs" --> W
+  WS -- "Security, Sysmon, PowerShell logs" --> W
+```
+
+| Host | Role | Logging |
+|---|---|---|
+| DC01 | Domain controller for `soclab.local` | Wazuh agent, Sysmon, advanced audit policy |
+| WS01 | Domain workstation | Wazuh agent, Sysmon, advanced audit policy, PowerShell logging |
+| wazuh | SIEM (all-in-one) | Custom rules in [`local_rules.xml`](scripts/wazuh/local_rules.xml) |
+| kali | Attacker | |
+
+## Detection coverage
+
+| # | Attack | MITRE ATT&CK | Log source | Detection | Result |
+|---|---|---|---|---|---|
+| 1 | Network scan (Nmap) | T1046 | none on host | Not detected by host logs: documented gap | ⏳ testing |
+| 2 | Password guessing (SMB) | T1110.001 | Security 4625 | Built-in 60122 / 60204, custom 100102 | ⏳ testing |
+| 3 | Password spraying | T1110.003 | Security 4625, 4624 | Custom 100101 | ⏳ testing |
+| 4 | Kerberoasting | T1558.003 | Security 4769 (RC4 0x17) | Custom 100110 | ⏳ testing |
+| 5a | Encoded PowerShell | T1059.001 | Sysmon 1, PowerShell 4104 | Custom 100120 | ⏳ testing |
+| 5b | New local admin account | T1136.001, T1098 | Sysmon 1, Security 4720/4732 | Custom 100140 + built-in | ⏳ testing |
+| 5c | Scheduled task persistence | T1053.005 | Sysmon 1, Security 4698 | Custom 100130 + built-in | ⏳ testing |
+
+The full commands and expected evidence for each attack are in [attacks/attack-playbook.md](attacks/attack-playbook.md).
+
+## Deliberate weaknesses (lab only)
+
+| Weakness | Why it matters |
+|---|---|
+| `n.silva` uses a seasonal password (`Spring2026!`) | Seasonal passwords are a classic password-spray win |
+| `svc_sql` has an SPN, a weak password and RC4 allowed | Lets any domain user request a ticket and crack it offline (Kerberoasting) |
+| No account lockout policy | Windows default, which makes guessing and spraying cheap |
+
+## Repository layout
+
+```
+scripts/
+  wazuh/    install-wazuh.sh, deploy-rules.sh, local_rules.xml, agent.conf
+  dc/       01-setup-dc.ps1 (IP, rename, AD forest), 02-populate-ad.ps1 (users and weaknesses)
+  client/   01-setup-client.ps1 (IP, rename, domain join)
+  common/   enable-logging.ps1, install-sysmon.ps1, install-wazuh-agent.ps1
+attacks/    attack-playbook.md
+reports/    incident reports (IR-001 to IR-003) and the template
+docs/       build-guide.md
+screenshots/
+```
+
+## Build it yourself
+
+Step-by-step instructions: [docs/build-guide.md](docs/build-guide.md). Everything uses free software and evaluation editions, and runs on a 16 GB RAM laptop.
+
+## Skills demonstrated
+
+SIEM deployment and tuning (Wazuh) · Windows event log analysis (4624, 4625, 4720, 4732, 4698, 4769) · Sysmon · Active Directory · Kerberos attacks · detection engineering · MITRE ATT&CK mapping · PowerShell and Bash automation · incident reporting
+
+---
+
+Built by [Abdurrahman Fawmy](https://abdurfwmy.github.io) · [LinkedIn](https://www.linkedin.com/in/abdurfwmy)
