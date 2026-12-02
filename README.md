@@ -2,7 +2,7 @@
 
 A small company network built in VMware to practise the work of a SOC analyst: attack it, detect the attack in a SIEM, map it to MITRE ATT&CK and write the incident report.
 
-> **Status: in progress (December 2026).** The build scripts, custom detection rules and attack playbook are complete. Detection testing, screenshots and incident reports are being added as each attack is run.
+> **Status: detections validated (December 2026).** The lab is built and four attacks — network scan, password guessing, password spraying and Kerberoasting — have been run from Kali and confirmed in Wazuh. Post-exploitation (attack 5) is the remaining step.
 
 ## What this lab shows
 
@@ -21,7 +21,7 @@ flowchart LR
     K["Kali Linux<br/>attacker<br/>DHCP"]
     DC["DC01<br/>Windows Server 2022<br/>AD DS + DNS<br/>10.10.10.20"]
     WS["WS01<br/>Windows 11 Enterprise<br/>domain member<br/>10.10.10.30"]
-    W["Wazuh SIEM<br/>Ubuntu 24.04<br/>10.10.10.10"]
+    W["Wazuh SIEM<br/>Ubuntu 26.04<br/>10.10.10.10"]
   end
   K -- "attacks" --> DC
   K -- "attacks" --> WS
@@ -40,13 +40,17 @@ flowchart LR
 
 | # | Attack | MITRE ATT&CK | Log source | Detection | Result |
 |---|---|---|---|---|---|
-| 1 | Network scan (Nmap) | T1046 | none on host | Not detected by host logs: documented gap | ⏳ testing |
-| 2 | Password guessing (SMB) | T1110.001 | Security 4625 | Built-in 60122 / 60204, custom 100102 | ⏳ testing |
-| 3 | Password spraying | T1110.003 | Security 4625, 4624 | Custom 100101 | ⏳ testing |
-| 4 | Kerberoasting | T1558.003 | Security 4769 (RC4 0x17) | Custom 100110 | ⏳ testing |
-| 5a | Encoded PowerShell | T1059.001 | Sysmon 1, PowerShell 4104 | Custom 100120 | ⏳ testing |
-| 5b | New local admin account | T1136.001, T1098 | Sysmon 1, Security 4720/4732 | Custom 100140 + built-in | ⏳ testing |
-| 5c | Scheduled task persistence | T1053.005 | Sysmon 1, Security 4698 | Custom 100130 + built-in | ⏳ testing |
+| 1 | Network scan (Nmap) | T1046 | none on host | No host-log signature | ⚠️ Visibility gap (documented) |
+| 2 | Password guessing (SMB) | T1110.001 | Security 4625 | Custom 100102 + built-in 60122 | ✅ Detected |
+| 3 | Password spraying | T1110.003 | Security 4625, 4624 | Custom 100101 | ✅ Detected |
+| 4 | Kerberoasting | T1558.003 | Security 4769 (RC4 0x17) | Custom 100110 | ✅ Detected |
+| 5a | Encoded PowerShell | T1059.001 | Sysmon 1, PowerShell 4104 | Custom 100120 | ⏳ pending |
+| 5b | New local admin account | T1136.001, T1098 | Sysmon 1, Security 4720/4732 | Custom 100140 + built-in | ⏳ pending |
+| 5c | Scheduled task persistence | T1053.005 | Sysmon 1, Security 4698 | Custom 100130 + built-in | ⏳ pending |
+
+**Validation (2 Dec 2026).** Running attacks 2–4 from Kali produced **32** Windows failed-logon alerts (built-in rule 60122) plus the correlated custom alerts — password spraying (100101), brute force (100102) and Kerberoasting (100110) — all confirmed in `/var/ossec/logs/alerts/alerts.json` on the Wazuh manager. Evidence: [screenshots/05-wazuh-detections.jpg](screenshots/05-wazuh-detections.jpg).
+
+**Two findings from testing.** (1) The Nmap scan generated no Windows host-log signature — a real-world blind spot that would need network-level telemetry (NIDS or firewall logs) to close. (2) The SMB password-guessing run against the Windows 11 24H2 workstation was throttled by Windows' built-in SMB authentication rate limiter, which slowed the attack before the custom rule's threshold — a good example of a host control and a detection rule reinforcing each other.
 
 The full commands and expected evidence for each attack are in [attacks/attack-playbook.md](attacks/attack-playbook.md).
 
