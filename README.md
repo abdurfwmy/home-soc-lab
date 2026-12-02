@@ -2,7 +2,7 @@
 
 A small company network built in VMware to practise the work of a SOC analyst: attack it, detect the attack in a SIEM, map it to MITRE ATT&CK and write the incident report.
 
-> **Status: detections validated (December 2026).** The lab is built and four attacks — network scan, password guessing, password spraying and Kerberoasting — have been run from Kali and confirmed in Wazuh. Post-exploitation (attack 5) is the remaining step.
+> **Status: detections validated (December 2026).** The lab is built and all five attacks have been run and checked in Wazuh: five of six custom rules fire as designed. The encoded-PowerShell rule (100120) is being tuned — tracked openly in the table below.
 
 ## What this lab shows
 
@@ -44,13 +44,13 @@ flowchart LR
 | 2 | Password guessing (SMB) | T1110.001 | Security 4625 | Custom 100102 + built-in 60122 | ✅ Detected |
 | 3 | Password spraying | T1110.003 | Security 4625, 4624 | Custom 100101 | ✅ Detected |
 | 4 | Kerberoasting | T1558.003 | Security 4769 (RC4 0x17) | Custom 100110 | ✅ Detected |
-| 5a | Encoded PowerShell | T1059.001 | Sysmon 1, PowerShell 4104 | Custom 100120 | ⏳ pending |
-| 5b | New local admin account | T1136.001, T1098 | Sysmon 1, Security 4720/4732 | Custom 100140 + built-in | ⏳ pending |
-| 5c | Scheduled task persistence | T1053.005 | Sysmon 1, Security 4698 | Custom 100130 + built-in | ⏳ pending |
+| 5a | Encoded PowerShell | T1059.001 | Sysmon 1, PowerShell 4104 | Custom 100120 | ⚠️ Rule didn't fire — tuning |
+| 5b | New admin account | T1136.001, T1098 | Sysmon 1, Security 4720/4732 | Custom 100140 | ✅ Detected |
+| 5c | Scheduled task persistence | T1053.005 | Sysmon 1, Security 4698 | Custom 100130 | ✅ Detected |
 
-**Validation (2 Dec 2026).** Running attacks 2–4 from Kali produced **32** Windows failed-logon alerts (built-in rule 60122) plus the correlated custom alerts — password spraying (100101), brute force (100102) and Kerberoasting (100110) — all confirmed in `/var/ossec/logs/alerts/alerts.json` on the Wazuh manager. Evidence: [screenshots/05-wazuh-detections.jpg](screenshots/05-wazuh-detections.jpg).
+**Validation (2 Dec 2026).** All five attacks were run and checked against `/var/ossec/logs/alerts/alerts.json` on the Wazuh manager. **Five of six custom rules fired:** password spraying (100101 ×1), brute force (100102 ×2), Kerberoasting (100110 ×1), scheduled-task persistence (100130 ×1) and new-admin-account (100140 ×6), alongside **32** base Windows failed-logon alerts (built-in rule 60122). Evidence: [screenshots/06-wazuh-all-detections.jpg](screenshots/06-wazuh-all-detections.jpg) (and [05](screenshots/05-wazuh-detections.jpg) for attacks 2–4).
 
-**Two findings from testing.** (1) The Nmap scan generated no Windows host-log signature — a real-world blind spot that would need network-level telemetry (NIDS or firewall logs) to close. (2) The SMB password-guessing run against the Windows 11 24H2 workstation was throttled by Windows' built-in SMB authentication rate limiter, which slowed the attack before the custom rule's threshold — a good example of a host control and a detection rule reinforcing each other.
+**Three findings from testing.** (1) The Nmap scan generated no Windows host-log signature — a real-world blind spot that would need network-level telemetry (NIDS or firewall logs) to close. (2) The SMB password-guessing run against the Windows 11 24H2 workstation was throttled by Windows' built-in SMB authentication rate limiter, which slowed the attack before the custom rule's threshold — a host control and a detection rule reinforcing each other. (3) The encoded-PowerShell rule (100120) did not raise an alert, even though the scheduled-task and new-account rules on the *same host and log source* did — so the gap is isolated to that rule or to the Sysmon capture of that specific process. Next step is to confirm the Sysmon process-creation event for the encoded command and tune rule 100120. This is exactly the kind of iterative rule-tuning a SOC does; it is tracked openly rather than hidden.
 
 The full commands and expected evidence for each attack are in [attacks/attack-playbook.md](attacks/attack-playbook.md).
 
